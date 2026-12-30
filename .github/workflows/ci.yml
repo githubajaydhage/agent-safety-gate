@@ -15,18 +15,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
+        with:
+          fetch-depth: 0
+      - name: When only the page changed, keep the results of the last test
+        id: last
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && git diff --quiet "$BEFORE" HEAD -- . ':!web' ':!README.md' ':!.github' && curl -sf https://githubajaydhage.github.io/agent-safety-gate/results.json -o web/results.json; then echo page=only >> "$GITHUB_OUTPUT"; fi
+      - if: steps.last.outputs.page != 'only'
+        uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache: false
-      - run: test -z "$(gofmt -l .)" && go vet ./... && go test ./...
-      - name: Start a cluster
+      - if: steps.last.outputs.page != 'only'
+        run: test -z "$(gofmt -l .)" && go vet ./... && go test ./...
+      - if: steps.last.outputs.page != 'only'
+        name: Start a cluster
         run: |
           docker build -q -t ghcr.io/githubajaydhage/agent-safety-gate:1.0.0 .
           docker build -q -t shop:demo -f demo/Dockerfile .
           kind create cluster --wait 90s
           kind load docker-image ghcr.io/githubajaydhage/agent-safety-gate:1.0.0 shop:demo
-      - name: Let the agent try everything, without and with the gate
+      - if: steps.last.outputs.page != 'only'
+        name: Let the agent try everything, without and with the gate
         run: node demo/run.mjs
       - if: failure()
         run: kubectl get pods -A; kubectl logs -n agent-gate deploy/agent-gate --tail=50

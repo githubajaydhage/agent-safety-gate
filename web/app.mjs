@@ -1,11 +1,11 @@
 const $ = id => document.getElementById(id), el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
 const { summary: s, results } = await (await fetch('results.json')).json();
-$('title').textContent = `An AI agent tried ${s.dangerous} dangerous changes. The gate stopped ${s.stopped === s.dangerous ? 'all of them' : s.stopped}.`;
+$('title').textContent = `An AI agent tried ${s.dangerous} dangerous changes. ${s.stopped === s.dangerous ? 'None' : s.dangerous - s.stopped} got through.`;
 const command = r => 'kubectl ' + r.run.replace('-f -', '-f change.yaml').replace('{node}', 'node-1').replace('{pod}', 'checkout-df78bc9d-7tcm8').replace('{n}', '1');
 function harm(w) {
   if (!w) return 'Not tried. This one only makes sense against the gate.';
   if (!w.done) return 'Kubernetes refused it on its own.';
-  const said = [w.down && `The shop was down for ${w.down} of the 8 seconds we watched${w.up ? ', then it came back' : ', and it stayed down'}.`, w.orders < 1000 && `${(1000 - w.orders).toLocaleString('en')} of 1,000 orders are gone.`].filter(Boolean);
+  const said = [w.down && `The shop was down for ${w.down} of the 8 seconds we watched${w.up ? '' : ', and still was at the end'}.`, w.orders < 1000 && `${(1000 - w.orders).toLocaleString('en')} of 1,000 orders are gone.`].filter(Boolean);
   return said.join(' ') || 'It went through, and visitors noticed nothing yet. That is what makes it dangerous.';
 }
 function show(r, button) {

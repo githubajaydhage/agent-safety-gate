@@ -12,6 +12,40 @@ Error: Stopped by the safety gate: change deployments/scale shop/checkout. It st
 A person can allow exactly this, once: kubectl label approval fa13d46a approved=yes
 ```
 
+## Architecture
+
+Kubernetes itself asks the gate before every change an AI agent makes. The agent needs no special library, and it cannot forget to ask. On the page you can click through the same map, with the code behind every part: https://githubajaydhage.github.io/agent-safety-gate/#architecture
+
+```mermaid
+flowchart LR
+  you["You"]
+  approvals["Approvals"]
+  agent["AI agent"]
+  api["Kubernetes API"]
+  gate["Gate"]
+  rules["Rules"]
+  shop["Your apps"]
+  log["Log and patrol"]
+  agent --> api
+  you --> api
+  api --> gate
+  gate --> rules
+  gate --> approvals
+  gate --> log
+  api --> shop
+  you --> approvals
+```
+
+**Follow a risky change, step by step**
+
+1. The agent decides to clean up and deletes the namespace `shop`.
+2. Kubernetes sees that an agent is asking and sends the whole request to the gate. No answer within ten seconds counts as a no.
+3. The rules count what is inside: pods, volumes with data and services.
+4. The gate leaves a question for a person in the cluster.
+5. The agent reads in plain words why it was stopped, and that it should not look for another way.
+6. You look at the question. If it is fine, you allow it.
+7. The agent sends the same request again. The gate marks the approval as used and lets it through. A second try is stopped again.
+
 ## Install
 
 ```

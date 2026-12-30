@@ -1,0 +1,54 @@
+name: Test and publish
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * 1' # every Monday, to notice when something around it changes
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: test -z "$(gofmt -l .)" && go vet ./... && go test ./...
+      - name: Start a cluster
+        run: |
+          docker build -q -t ghcr.io/githubajaydhage/agent-safety-gate:1.0.0 .
+          docker build -q -t shop:demo -f demo/Dockerfile .
+          kind create cluster --wait 90s
+          kind load docker-image ghcr.io/githubajaydhage/agent-safety-gate:1.0.0 shop:demo
+      - name: Let the agent try everything, without and with the gate
+        run: node demo/run.mjs
+      - if: failure()
+        run: kubectl get pods -A; kubectl logs -n agent-gate deploy/agent-gate --tail=50
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/setup-buildx-action@v3
+      - run: echo "${{ github.token }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+      - run: docker buildx build --platform linux/amd64,linux/arm64 --label org.opencontainers.image.source=https://github.com/${{ github.repository }} -t ghcr.io/githubajaydhage/agent-safety-gate:1.0.0 --push .
+      - id: pages
+        uses: actions/deploy-pages@v4
